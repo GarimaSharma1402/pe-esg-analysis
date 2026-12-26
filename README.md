@@ -2,7 +2,56 @@
 
 Reproducible research code for detecting and structuring climate-risk evidence in private-equity acquisition targets.
 
-The pipeline intentionally does not include a dashboard. It produces auditable CSV/JSON outputs and publication-ready summary tables.
+The pipeline produces auditable CSV/JSON outputs and publication-ready summary tables.
+An optional local dashboard screens individual annual-report PDFs.
+
+## Dashboard: screen one report
+
+From the repository root in PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[dashboard]"
+.\.venv\Scripts\python.exe -m streamlit run src\pe_esg_analysis\dashboard.py --server.address localhost
+```
+
+If you do not already have `.venv`, create it first with `python -m venv .venv`.
+Open the local URL printed by Streamlit. Upload a text-readable PDF, enter the
+company name, filing/publication date and acquisition announcement date, and
+select the first and last pages to analyze, using the numbers in your PDF viewer.
+Both pages are included; viewer page numbers may differ from the numbers printed
+in the report. The filing date must be strictly before the announcement. Click
+**Analyze report**, watch the elapsed time while it runs, review the flagged
+passages against their source pages, and download the predictions CSV and
+extraction/provenance JSON. The first run may download the pinned ClimateBERT
+model from Hugging Face; inference is local.
+
+An example is `data/raw_documents/mimecast_2021.pdf`: Mimecast's 2021 Form 10-K
+was filed on 2021-05-27, before Permira's 2021-12-07 acquisition announcement.
+The downloaded PDF has 113 physical pages; use pages 1-113 to screen the whole
+rendered filing, or select a smaller range for a quicker test.
+The [SEC filing](https://www.sec.gov/Archives/edgar/data/1644675/000156459021030433/mime-10k_20210331.htm),
+[announcement](https://media.permira.com/media/1relywtv/mimecast-permira-press-release.pdf),
+and [completion announcement](https://www.sec.gov/Archives/edgar/data/1644675/000119312522157539/d302077dex991.htm)
+provide source context. The PDF is a third-party rendering and must be checked
+against the filing, including relevant page ranges; local reports are ignored by Git.
+If it is absent in a fresh clone, download the
+[PDF rendering](https://www.dealpointdata.com/rj?vb=Action.downloadPDF&app=corp&id=000156459021030433_mime-10k_20210331htm)
+yourself and check its contents before use.
+
+The dashboard processes the uploaded PDF in the local Streamlit process and
+does not add it to the research corpus. It flags unreadable or blank pages but
+does not perform OCR; such results are incomplete. Text extraction can be
+imperfect even on pages marked readable. This is **climate-disclosure
+screening**, not full ESG analysis, a company risk ranking, or an estimated
+financial impact. The dashboard summarizes the highest rule-based financial
+relevance among model-flagged passages for each category, including all
+categories tied at the highest level. One passage can determine a category's
+summary; no flags means no rating, not low risk. This is not an overall ESG
+score. ClimateBERT flags and the rule-based specificity, category and financial
+relevance labels are unreviewed and may be wrong. Check the complete passage and
+original PDF page before use; no flagged passages does not
+establish that a company has no climate risks. Counts depend on PDF extraction
+and should not be compared as risk scores.
 
 ## Workflow
 

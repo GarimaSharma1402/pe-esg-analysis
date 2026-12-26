@@ -20,6 +20,12 @@ transformers = [
   "torch>=2.1",
   "transformers>=4.36",
 ]
+dashboard = [
+  "streamlit>=1.44",
+  "pymupdf>=1.24",
+  "torch>=2.1",
+  "transformers>=4.36",
+]
 dev = [
   "pytest>=7.4",
 ]

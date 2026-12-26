@@ -45,6 +45,37 @@ def split_for_model(text: str, tokenizer, limit: int = 512) -> list[str]:
     return chunks
 
 
+def extract_pdf_pages(
+    document, tokenizer, start: int, end: int, *, company_id: str,
+    document_id: str, document_date: str, source: str, record_prefix: str,
+) -> tuple[list[dict[str, str]], list[dict[str, object]]]:
+    """Extract selected physical pages using the corpus's block and quality rules."""
+    if not 1 <= start <= end <= len(document):
+        raise ValueError(f"{company_id}: invalid physical PDF page range {start}-{end}")
+    records: list[dict[str, str]] = []
+    pages: list[dict[str, object]] = []
+    for number in range(start, end + 1):
+        page = document[number - 1]
+        blocks = [clean_text(block[4]) for block in page.get_text("blocks", sort=True) if block[4].strip()]
+        if not readable(" ".join(blocks)):
+            pages.append({"page": number, "status": "unreadable or blank", "method": "pdf"})
+            continue
+        count = 0
+        for block in blocks:
+            if not block:
+                continue
+            for part in split_for_model(block, tokenizer):
+                count += 1
+                records.append({
+                    "record_id": f"{record_prefix}_p{number:04d}_{count:04d}",
+                    "company_id": company_id, "document_id": document_id,
+                    "document_date": document_date, "source": source,
+                    "page": str(number), "text": part,
+                })
+        pages.append({"page": number, "status": "ok", "method": "pdf", "records": count})
+    return records, pages
+
+
 def extract_corpus(manifest_path, ranges_path, pdf_dir, output_path, report_path) -> None:
     try:
         import pymupdf
@@ -81,30 +112,16 @@ def extract_corpus(manifest_path, ranges_path, pdf_dir, output_path, report_path
         result["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
         with pymupdf.open(path) as document:
             start, end = int(selected["start_page"]), int(selected["end_page"])
-            if not 1 <= start <= end <= len(document):
-                raise ValueError(f"{company}: invalid physical PDF page range {start}-{end}")
+            extracted, pages = extract_pdf_pages(
+                document, tokenizer, start, end, company_id=company,
+                document_id=Path(row["local_file"]).stem, document_date=row["filing_date"],
+                source=row["report_url"], record_prefix=f"{company}_{row['report_year']}",
+            )
+            records.extend(extracted)
+            result["pages"] = pages
             result["status"] = "needs review" if incomplete_reason else "extracted"
-            for number in range(start, end + 1):
-                page = document[number - 1]
-                blocks = [clean_text(block[4]) for block in page.get_text("blocks", sort=True) if block[4].strip()]
-                text = " ".join(blocks)
-                if not readable(text):
-                    result["pages"].append({"page": number, "status": "unreadable or blank", "method": "pdf"})
-                    result["status"] = "needs review"
-                    continue
-                count = 0
-                for block in blocks:
-                    if not block:
-                        continue
-                    for part in split_for_model(block, tokenizer):
-                        count += 1
-                        records.append({
-                            "record_id": f"{company}_{row['report_year']}_p{number:04d}_{count:04d}",
-                            "company_id": company, "document_id": Path(row["local_file"]).stem,
-                            "document_date": row["filing_date"], "source": row["report_url"],
-                            "page": number, "text": part,
-                        })
-                result["pages"].append({"page": number, "status": "ok", "method": "pdf", "records": count})
+            if any(page["status"] != "ok" for page in pages):
+                result["status"] = "needs review"
         print(f"{company}: {result['status']}", flush=True)
     output = Path(output_path)
     report_file = Path(report_path)
